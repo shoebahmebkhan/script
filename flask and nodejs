@@ -1,0 +1,107 @@
+pipeline {
+    agent any
+
+    stages {
+
+        stage('Clone Repository') {
+            steps {
+                echo "Cloning GitHub repository..."
+                git branch: 'main', url: 'https://github.com/shoebahmebkhan/branching.git'
+            }
+        }
+
+        stage('Check Required Tools') {
+            steps {
+                sh '''
+                    echo "Checking Docker version..."
+                    docker --version
+
+                    echo "Checking unzip version..."
+                    unzip -v
+                '''
+            }
+        }
+
+        stage('Unzip Applications') {
+            steps {
+                sh '''
+                    echo "Searching for ZIP files..."
+
+                    # Unzip Node app
+                    if [ -f node-app.zip ]; then
+                        echo "Found node-app.zip"
+                        unzip -o node-app.zip
+                    else
+                        echo "❌ node-app.zip not found!"
+                        exit 1
+                    fi
+
+                    # Unzip Flask app
+                    if [ -f flask-app.zip ]; then
+                        echo "Found flask-app.zip"
+                        unzip -o flask-app.zip
+                    else
+                        echo "❌ flask-app.zip not found!"
+                        exit 1
+                    fi
+                '''
+            }
+        }
+
+        stage('List Extracted Files') {
+            steps {
+                sh '''
+                    echo "Listing workspace..."
+                    ls -la
+
+                    echo "Listing node-app..."
+                    ls -la node-app
+
+                    echo "Listing flask-app..."
+                    ls -la flask-app
+                '''
+            }
+        }
+
+        stage('Build Node.js Docker Image') {
+            steps {
+                sh '''
+                    echo "Building Node.js Docker image..."
+                    cd node-app
+                    docker build -t nodejs-app-image:latest .
+                '''
+            }
+        }
+
+        stage('Build Flask Docker Image') {
+            steps {
+                sh '''
+                    echo "Building Flask Docker image..."
+                    cd flask-app
+                    docker build -t flask-app-image:latest .
+                '''
+            }
+        }
+
+        stage('Deploy Containers') {
+            steps {
+                sh '''
+                    echo "Stopping old Node.js container..."
+                    docker stop nodejs-container || true
+                    docker rm nodejs-container || true
+
+                    echo "Stopping old Flask container..."
+                    docker stop flask-container || true
+                    docker rm flask-container || true
+
+                    echo "Running new Node.js container on port 3000..."
+                    docker run -d --name nodejs-container -p 3000:3000 nodejs-app-image:latest
+
+                    echo "Running new Flask container on port 5000..."
+                    docker run -d --name flask-container -p 5000:5000 flask-app-image:latest
+                '''
+            }
+        }
+
+    }
+}
